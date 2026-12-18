@@ -8,6 +8,10 @@ jobs:
   check:
     runs-on: ubuntu-latest
 
+    env:
+      MONGO_USER: ci-user
+      MONGO_PASSWORD: ci-password
+
     steps:
       - name: Check out code
         uses: actions/checkout@v6
@@ -26,21 +30,56 @@ jobs:
           node-version: "24"
 
       - run: npm ci
+
       - run: npm run build
+
       - run: npm audit --audit-level=high
 
-      - name: Build image
-        run: docker build -t unspoken:${{ github.sha }} .
+      - name: Build images
+        run: docker compose build
+
+      - name: Start stack
+        run: docker compose up -d --no-build --wait
+
+      - name: Test health
+        run: curl --fail http://localhost:3001/api/health
 
       - name: Test application
-        run: |
-          docker run -d -p 3000:3000 unspoken:${{ github.sha }}
-          curl --fail --retry 5 --retry-all-errors --retry-delay 2 http://localhost:3000
+        run: curl --fail http://localhost:3001
 
-      - name: Scan image
+      - name: Test version
+        run: curl --fail http://localhost:3001/api/version
+
+      - name: Test database write
+        run: |
+          curl --fail -X POST http://localhost:3001/api/thoughts \
+            -H "Content-Type: application/json" \
+            -d '{"text":"CI test message","category":"Life"}'
+
+      - name: Test database read
+        run: |
+          curl --fail http://localhost:3001/api/thoughts | grep -q "CI test message"
+
+      - name: Scan application image
         uses: aquasecurity/trivy-action@v0.36.0
         with:
-          image-ref: unspoken:${{ github.sha }}
+          image-ref: unspoken:prod
           format: table
           severity: CRITICAL,HIGH
           exit-code: '1'
+
+      - name: Scan database image
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: unspoken-db:prod
+          format: table
+          severity: CRITICAL,HIGH
+          exit-code: '1'
+
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose logs
+
+      - name: Stop stack
+        if: always()
+        run: docker compose down -v

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Unspoken</title>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+    <header>
+        <h1>unspoken.</h1>
+        <p>No names. No judgement. Just thoughts.</p>
+    </header>
+
+    <main>
+        <section>
+            <h2>Share your thoughts</h2>
+
+            <form action="/api/thoughts" method="POST">
+                <textarea
+                    name="text"
+                    placeholder="What's on your mind?"
+                    maxlength="500"
+                    required
+                ></textarea>
+
+                <select name="category" required>
+                    <option value="Life">Life</option>
+                    <option value="Dreams">Dreams</option>
+                    <option value="Regrets">Regrets</option>
+                    <option value="Love">Love</option>
+                </select>
+
+                <button type="submit">Share anonymously</button>
+            </form>
+        </section>
+
+        <section>
+            <h2>Unspoken thoughts</h2>
+
+            <% for (const thought of thoughts) { %>
+                <article>
+                    <span><%= thought.category %></span>
+                    <p><%= thought.text %></p>
+                </article>
+            <% } %>
+        </section>
+    </main>
+
+    <footer>
+        <p id="version">Loading version...</p>
+    </footer>
+
+    <script>
+        async function showVersion() {
+            const response = await fetch("/api/version");
+            const data = await response.json();
+
+            const seconds = Math.floor(
+                (Date.now() - new Date(data.startedAt).getTime()) / 1000
+            );
+
+            const minutes = Math.floor(seconds / 60);
+
+            document.getElementById("version").textContent =
+                `Version ${data.version} | Running for ${minutes}m ${seconds % 60}s`;
+        }
+
+        showVersion();
+        setInterval(showVersion, 1000);
+    </script>
+
+</body>
+</html>

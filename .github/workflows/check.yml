@@ -35,7 +35,7 @@ jobs:
       - name: Test application
         run: |
           docker run -d -p 3000:3000 unspoken:${{ github.sha }}
-          curl --fail --retry 5 --retry-connrefused http://localhost:3000
+          curl --fail --retry 5 --retry-all-errors --retry-delay 2 http://localhost:3000
 
       - name: Scan image
         uses: aquasecurity/trivy-action@v0.36.0

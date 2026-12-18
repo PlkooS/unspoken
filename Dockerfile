@@ -19,6 +19,14 @@ RUN npm ci --omit=dev
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 
 COPY --from=build /app/dist ./dist
+COPY --from=build /app/views ./views
+COPY --from=build /app/public ./public
+
+ARG APP_VERSION=dev
+ARG BUILD_DATE=onbekend
+
+ENV APP_VERSION=$APP_VERSION
+ENV BUILD_DATE=$BUILD_DATE
 
 USER node
 

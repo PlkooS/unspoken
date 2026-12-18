@@ -1,0 +1,46 @@
+name: Check
+
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Secret-scan
+        uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: "false"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+
+      - run: npm ci
+      - run: npm run build
+      - run: npm audit --audit-level=high
+
+      - name: Build image
+        run: docker build -t unspoken:${{ github.sha }} .
+
+      - name: Test application
+        run: |
+          docker run -d -p 3000:3000 unspoken:${{ github.sha }}
+          curl --fail --retry 5 --retry-all-errors --retry-delay 2 http://localhost:3000
+
+      - name: Scan image
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: unspoken:${{ github.sha }}
+          format: table
+          severity: CRITICAL,HIGH
+          exit-code: '1'

@@ -1,8 +1,8 @@
 {
   "name": "unspoken",
   "version": "1.0.0",
+  "private": true,
   "description": "Anonymous thoughts sharing platform",
-  "main": "index.js",
   "scripts": {
     "dev": "tsx watch src/app.ts",
     "build": "tsc",

@@ -1,0 +1,173 @@
+
+name: Publish
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Version tag (leave empty to use the commit hash)"
+        required: false
+        type: string
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    env:
+      MONGO_USER: ci-user
+      MONGO_PASSWORD: ci-password
+      SITE_ADDRESS: localhost
+      HTTP_PORT: 8080
+      HTTPS_PORT: 8443
+      APP_VERSION: ${{ inputs.tag || github.sha }}
+      DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Check version tag
+        if: inputs.tag != ''
+        run: |
+          if ! [[ "$APP_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Choose a version such as v1.0.0."
+            exit 1
+          fi
+
+          if git ls-remote --exit-code --tags origin "refs/tags/$APP_VERSION" > /dev/null; then
+            echo "This version already exists."
+            exit 1
+          fi
+
+      - name: Secret-scan
+        uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: "false"
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Check Docker Hub tags
+        run: |
+          if docker manifest inspect "$DOCKERHUB_USERNAME/unspoken:$APP_VERSION" > /dev/null 2>&1; then
+            echo "Application image version already exists."
+            exit 1
+          fi
+
+          if docker manifest inspect "$DOCKERHUB_USERNAME/unspoken-db:$APP_VERSION" > /dev/null 2>&1; then
+            echo "Database image version already exists."
+            exit 1
+          fi
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+
+      - run: npm ci
+
+      - run: npm run build
+
+      - run: npm audit --audit-level=high
+
+      - name: Set build date
+        run: echo "BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+
+      - name: Build images
+        run: docker compose build
+
+      - name: Start stack
+        run: docker compose up -d --no-build --wait
+
+      - name: Get Caddy certificate
+        run: docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ./caddy-root.crt
+
+      - name: Test health
+        run: curl --fail --retry 5 --retry-all-errors --cacert ./caddy-root.crt https://localhost:8443/api/health
+
+      - name: Test application
+        run: curl --fail --cacert ./caddy-root.crt https://localhost:8443
+
+      - name: Test version
+        run: |
+          curl --fail --cacert ./caddy-root.crt https://localhost:8443/api/version | tee version.json
+          grep -q "\"version\":\"${APP_VERSION}\"" version.json
+          grep -q "\"buildDate\":\"${BUILD_DATE}\"" version.json
+
+      - name: Test HTTP redirect
+        run: curl -fsSI http://localhost:8080 | grep -q "308"
+
+      - name: Test database write
+        run: |
+          curl --fail --cacert ./caddy-root.crt -X POST https://localhost:8443/api/thoughts \
+            -H "Content-Type: application/json" \
+            -d '{"text":"CI test message","category":"Life"}'
+
+      - name: Test database read
+        run: |
+          curl --fail --cacert ./caddy-root.crt https://localhost:8443/api/thoughts | grep -q "CI test message"
+
+      - name: Scan application image
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: unspoken:prod
+          format: table
+          severity: CRITICAL,HIGH
+          exit-code: '1'
+
+      - name: Scan database image
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: unspoken-db:prod
+          format: table
+          severity: CRITICAL,HIGH
+          exit-code: '1'
+
+      - name: Publish application image
+        run: |
+          docker tag unspoken:prod "$DOCKERHUB_USERNAME/unspoken:$APP_VERSION"
+          docker push "$DOCKERHUB_USERNAME/unspoken:$APP_VERSION"
+
+      - name: Publish database image
+        run: |
+          docker tag unspoken-db:prod "$DOCKERHUB_USERNAME/unspoken-db:$APP_VERSION"
+          docker push "$DOCKERHUB_USERNAME/unspoken-db:$APP_VERSION"
+
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose logs
+
+      - name: Stop stack
+        if: always()
+        run: docker compose down -v
+
+  tag_git_commit:
+    needs: publish
+    if: inputs.tag != '' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: write
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v6
+
+      - name: Create and push git tag
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          git tag "$TAG" "$GITHUB_SHA"
+          git push origin "$TAG"

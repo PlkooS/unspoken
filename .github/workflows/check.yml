@@ -4,8 +4,6 @@ name: Check
 on:
   pull_request:
     branches: [main]
-  push:
-    branches: [main]
 
 jobs:
   check:
@@ -94,25 +92,6 @@ jobs:
           format: table
           severity: CRITICAL,HIGH
           exit-code: '1'
-
-      - name: Log in to Docker Hub
-        if: github.event_name == 'push'
-        uses: docker/login-action@v3
-        with:
-          username: ${{ vars.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
-      - name: Publish application image
-        if: github.event_name == 'push'
-        run: |
-          docker tag unspoken:prod ${{ vars.DOCKERHUB_USERNAME }}/unspoken:${{ github.sha }}
-          docker push ${{ vars.DOCKERHUB_USERNAME }}/unspoken:${{ github.sha }}
-
-      - name: Publish database image
-        if: github.event_name == 'push'
-        run: |
-          docker tag unspoken-db:prod ${{ vars.DOCKERHUB_USERNAME }}/unspoken-db:${{ github.sha }}
-          docker push ${{ vars.DOCKERHUB_USERNAME }}/unspoken-db:${{ github.sha }}
 
       - name: Show logs on failure
         if: failure()

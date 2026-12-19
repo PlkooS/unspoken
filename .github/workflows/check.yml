@@ -11,6 +11,9 @@ jobs:
     env:
       MONGO_USER: ci-user
       MONGO_PASSWORD: ci-password
+      SITE_ADDRESS: localhost
+      HTTP_PORT: 8080
+      HTTPS_PORT: 8443
 
     steps:
       - name: Check out code
@@ -41,24 +44,30 @@ jobs:
       - name: Start stack
         run: docker compose up -d --no-build --wait
 
+      - name: Get Caddy certificate
+        run: docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ./caddy-root.crt
+
       - name: Test health
-        run: curl --fail http://localhost:3001/api/health
+        run: curl --fail --retry 5 --retry-all-errors --cacert ./caddy-root.crt https://localhost:8443/api/health
 
       - name: Test application
-        run: curl --fail http://localhost:3001
+        run: curl --fail --cacert ./caddy-root.crt https://localhost:8443
 
       - name: Test version
-        run: curl --fail http://localhost:3001/api/version
+        run: curl --fail --cacert ./caddy-root.crt https://localhost:8443/api/version
+
+      - name: Test HTTP redirect
+        run: curl -fsSI http://localhost:8080 | grep -q "308"
 
       - name: Test database write
         run: |
-          curl --fail -X POST http://localhost:3001/api/thoughts \
+          curl --fail --cacert ./caddy-root.crt -X POST https://localhost:8443/api/thoughts \
             -H "Content-Type: application/json" \
             -d '{"text":"CI test message","category":"Life"}'
 
       - name: Test database read
         run: |
-          curl --fail http://localhost:3001/api/thoughts | grep -q "CI test message"
+          curl --fail --cacert ./caddy-root.crt https://localhost:8443/api/thoughts | grep -q "CI test message"
 
       - name: Scan application image
         uses: aquasecurity/trivy-action@v0.36.0

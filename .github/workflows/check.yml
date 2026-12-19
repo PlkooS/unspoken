@@ -98,14 +98,14 @@ jobs:
       - name: Publish application image
         if: github.event_name == 'push'
         run: |
-          docker tag unspoken:prod ${{ vars.DOCKERHUB_USERNAME }}/unspoken:latest
-          docker push ${{ vars.DOCKERHUB_USERNAME }}/unspoken:latest
+          docker tag unspoken:prod ${{ vars.DOCKERHUB_USERNAME }}/unspoken:${{ github.sha }}
+          docker push ${{ vars.DOCKERHUB_USERNAME }}/unspoken:${{ github.sha }}
 
       - name: Publish database image
         if: github.event_name == 'push'
         run: |
-          docker tag unspoken-db:prod ${{ vars.DOCKERHUB_USERNAME }}/unspoken-db:latest
-          docker push ${{ vars.DOCKERHUB_USERNAME }}/unspoken-db:latest
+          docker tag unspoken-db:prod ${{ vars.DOCKERHUB_USERNAME }}/unspoken-db:${{ github.sha }}
+          docker push ${{ vars.DOCKERHUB_USERNAME }}/unspoken-db:${{ github.sha }}
 
       - name: Show logs on failure
         if: failure()

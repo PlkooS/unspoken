@@ -1,0 +1,86 @@
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Version to deploy"
+        required: true
+        type: string
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+
+    permissions:
+      contents: read
+
+    env:
+      APP_VERSION: ${{ inputs.tag }}
+      SSH_HOST: ${{ vars.SSH_HOST }}
+      SSH_USER: ${{ vars.SSH_USER }}
+      SITE_ADDRESS: ${{ vars.SITE_ADDRESS }}
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v6
+
+      - name: Check version tag
+        run: |
+          if ! [[ "$APP_VERSION" =~ ^(v[0-9]+\.[0-9]+\.[0-9]+|[a-f0-9]{40})$ ]]; then
+            echo "Choose a valid version tag or commit hash."
+            exit 1
+          fi
+
+      - name: Set up SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_HOST_KEY: ${{ vars.SSH_HOST_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          echo "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          echo "$SSH_HOST_KEY" > ~/.ssh/known_hosts
+
+      - name: Create environment file
+        env:
+          MONGO_USER: ${{ secrets.MONGO_USER }}
+          MONGO_PASSWORD: ${{ secrets.MONGO_PASSWORD }}
+        run: |
+          umask 077
+          cat > .env <<EOF
+          APP_VERSION=$APP_VERSION
+          MONGO_USER=$MONGO_USER
+          MONGO_PASSWORD=$MONGO_PASSWORD
+          SITE_ADDRESS=$SITE_ADDRESS
+          EOF
+
+      - name: Copy configuration to VPS
+        run: |
+          scp docker-compose.prod.yml Caddyfile .env "$SSH_USER@$SSH_HOST:~/unspoken/"
+
+      - name: Deploy containers
+        run: |
+          ssh "$SSH_USER@$SSH_HOST" '
+            set -e
+            cd ~/unspoken
+            chmod 600 .env
+            docker compose -f docker-compose.prod.yml pull
+            docker compose -f docker-compose.prod.yml up -d --no-build --wait
+          '
+
+      - name: Test health
+        run: |
+          curl --fail --retry 12 --retry-delay 5 --retry-all-errors "https://$SITE_ADDRESS/api/health"
+
+      - name: Test version
+        run: |
+          curl --fail "https://$SITE_ADDRESS/api/version" | tee version.json
+          grep -Fq "\"version\":\"${APP_VERSION}\"" version.json
+
+      - name: Test HTTP redirect
+        run: |
+          curl -fsSI "http://$SITE_ADDRESS" | grep -q "308"

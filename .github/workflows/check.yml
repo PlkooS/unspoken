@@ -17,6 +17,7 @@ jobs:
       SITE_ADDRESS: localhost
       HTTP_PORT: 8080
       HTTPS_PORT: 8443
+      APP_VERSION: ${{ github.sha }}
 
     steps:
       - name: Check out code
@@ -41,6 +42,9 @@ jobs:
 
       - run: npm audit --audit-level=high
 
+      - name: Set build date
+        run: echo "BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+
       - name: Build images
         run: docker compose build
 
@@ -57,7 +61,10 @@ jobs:
         run: curl --fail --cacert ./caddy-root.crt https://localhost:8443
 
       - name: Test version
-        run: curl --fail --cacert ./caddy-root.crt https://localhost:8443/api/version
+        run: |
+          curl --fail --cacert ./caddy-root.crt https://localhost:8443/api/version | tee version.json
+          grep -q "\"version\":\"${APP_VERSION}\"" version.json
+          grep -q "\"buildDate\":\"${BUILD_DATE}\"" version.json
 
       - name: Test HTTP redirect
         run: curl -fsSI http://localhost:8080 | grep -q "308"

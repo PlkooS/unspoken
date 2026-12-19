@@ -1,6 +1,11 @@
+
 services:
   api:
-    build: .
+    build:
+      context: .
+      args:
+        APP_VERSION: ${APP_VERSION:-dev}
+        BUILD_DATE: ${BUILD_DATE:-onbekend}
     image: unspoken:prod
     environment:
       MONGO_URL: mongodb://${MONGO_USER}:${MONGO_PASSWORD}@db:27017/unspoken?authSource=admin

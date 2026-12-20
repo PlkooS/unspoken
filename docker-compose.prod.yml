@@ -50,7 +50,31 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  alloy:
+    image: grafana/alloy:v1.22.1
+    hostname: azure-vps
+    privileged: true
+    pid: host
+    environment:
+      GRAFANA_METRICS_URL: ${GRAFANA_METRICS_URL}
+      GRAFANA_METRICS_ID: ${GRAFANA_METRICS_ID}
+      GRAFANA_API_TOKEN: ${GRAFANA_API_TOKEN}
+    volumes:
+      - ./config.alloy:/etc/alloy/config.alloy:ro
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/host/root:ro,rslave
+      - /:/rootfs:ro
+      - /var/run:/var/run:rw
+      - /sys:/sys:ro
+      - /var/lib/docker:/var/lib/docker:ro
+      - /dev/disk:/dev/disk:ro
+      - alloy-data:/var/lib/alloy/data
+    command: run --storage.path=/var/lib/alloy/data /etc/alloy/config.alloy
+    restart: unless-stopped
+
 volumes:
   mongo-data:
   caddy-data:
   caddy-config:
+  alloy-data:

@@ -1,3 +1,4 @@
+
 prometheus.exporter.unix "host" {
   procfs_path = "/host/proc"
   sysfs_path  = "/host/sys"
@@ -12,13 +13,13 @@ prometheus.exporter.cadvisor "containers" {
 prometheus.scrape "host" {
   targets         = prometheus.exporter.unix.host.targets
   forward_to      = [prometheus.remote_write.grafana.receiver]
-  scrape_interval = "60s"
+  scrape_interval = "120s"
 }
 
 prometheus.scrape "containers" {
   targets         = prometheus.exporter.cadvisor.containers.targets
   forward_to      = [prometheus.remote_write.grafana.receiver]
-  scrape_interval = "60s"
+  scrape_interval = "120s"
 }
 
 prometheus.remote_write "grafana" {

@@ -6,8 +6,11 @@ prometheus.exporter.unix "host" {
 }
 
 prometheus.exporter.cadvisor "containers" {
-  docker_host = "unix:///var/run/docker.sock"
-  docker_only = true
+  docker_host           = "unix:///var/run/docker.sock"
+  docker_only           = true
+  housekeeping_interval = "30s"
+  storage_duration      = "1m"
+  enabled_metrics       = ["cpu", "memory"]
 }
 
 prometheus.scrape "host" {

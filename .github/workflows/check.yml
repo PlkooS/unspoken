@@ -1,4 +1,3 @@
-
 name: Check
 
 on:
@@ -24,10 +23,14 @@ jobs:
           fetch-depth: 0
 
       - name: Secret-scan
-        uses: gitleaks/gitleaks-action@v3
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITLEAKS_ENABLE_COMMENTS: "false"
+        run: |
+          docker run --rm --network none \
+            -v "$GITHUB_WORKSPACE:/repo:ro" \
+            -e GIT_CONFIG_COUNT=1 \
+            -e GIT_CONFIG_KEY_0=safe.directory \
+            -e GIT_CONFIG_VALUE_0=/repo \
+            ghcr.io/gitleaks/gitleaks:v8.30.1 \
+            git /repo --log-opts="--all --full-history -m" --redact=100
 
       - name: Set up Node.js
         uses: actions/setup-node@v6

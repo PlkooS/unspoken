@@ -54,7 +54,11 @@ services:
   alloy:
     image: grafana/alloy:v1.22.1
     hostname: azure-vps
-    privileged: true
+    user: "473:473"
+    privileged: false
+    group_add:
+      - "988"
+      - "0"
     pid: host
     environment:
       GRAFANA_METRICS_URL: ${GRAFANA_METRICS_URL}
@@ -66,7 +70,8 @@ services:
       - /sys:/host/sys:ro
       - /:/host/root:ro,rslave
       - /:/rootfs:ro
-      - /var/run:/var/run:rw
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /run/containerd/containerd.sock:/run/containerd/containerd.sock:ro
       - /sys:/sys:ro
       - /var/lib/docker:/var/lib/docker:ro
       - /dev/disk:/dev/disk:ro
